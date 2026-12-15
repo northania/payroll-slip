@@ -1,147 +1,175 @@
-CREATE DATABASE PayrollSlip;
-USE PayrollSlip;
-
--- Employee
-CREATE TABLE Employee (
-    Employee_ID VARCHAR(15) PRIMARY KEY,
-    Employee_Name VARCHAR(100) NOT NULL,
-    Department VARCHAR(50) NOT NULL,
-    Grade VARCHAR(10) NOT NULL,
-    Pay_Scale_Code VARCHAR(10) NOT NULL,
-    Tax_Status VARCHAR(10) NOT NULL,
-    Bank_Name VARCHAR(50) NOT NULL,
-    Bank_Account VARCHAR(25) NOT NULL
+CREATE TABLE MsDepartment (
+    DeptID      CHAR(4)      NOT NULL,
+    DeptName    VARCHAR(50)  NOT NULL,
+    CONSTRAINT PK_MsDepartment PRIMARY KEY (DeptID),
+    CONSTRAINT UQ_MsDepartment_Name UNIQUE (DeptName)
 );
 
--- Salary_Component
-CREATE TABLE Salary_Component (
-    Component_Code VARCHAR(10) PRIMARY KEY,
-    Component_Name VARCHAR(100) NOT NULL,
-    Type VARCHAR(20) NOT NULL,
-    Taxable VARCHAR(10) NOT NULL,
-    Basis VARCHAR(100) NOT NULL
+-- Aturan bisnis 3: grade menentukan tunjangan jabatan
+CREATE TABLE MsGrade (
+    Grade             CHAR(2)        NOT NULL,
+    PositionAllowance DECIMAL(15,2)  NOT NULL,
+    CONSTRAINT PK_MsGrade PRIMARY KEY (Grade),
+    CONSTRAINT CK_MsGrade_Allowance CHECK (PositionAllowance >= 0)
 );
 
--- Payroll_Slip
-CREATE TABLE Payroll_Slip (
-    Slip_No VARCHAR(20) PRIMARY KEY,
-    Period VARCHAR(20) NOT NULL,
-    Pay_Date DATE NOT NULL,
-    Employee_ID VARCHAR(15) NOT NULL,
-    Gross DECIMAL(15, 2) NOT NULL,
-    Deductions DECIMAL(15, 2) NOT NULL,
-    Take_Home_Pay DECIMAL(15, 2) NOT NULL,
-    CONSTRAINT fk_payroll_employee 
-        FOREIGN KEY (Employee_ID) REFERENCES Employee(Employee_ID)
+-- Aturan bisnis 4: kode komponen menentukan nama, tipe, dan status pajak
+CREATE TABLE MsComponent (
+    CompID     CHAR(3)      NOT NULL,
+    CompName   VARCHAR(50)  NOT NULL,
+    CompType   VARCHAR(9)   NOT NULL,
+    IsTaxable  VARCHAR(3)   NOT NULL,
+    CONSTRAINT PK_MsComponent PRIMARY KEY (CompID),
+    CONSTRAINT CK_MsComponent_Type    CHECK (CompType IN ('Earning', 'Deduction')),
+    CONSTRAINT CK_MsComponent_Taxable CHECK (IsTaxable IN ('Yes', 'No'))
 );
 
--- Payroll_Slip_Detail
-CREATE TABLE Payroll_Slip_Detail (
-    Slip_No VARCHAR(20),
-    Component_Code VARCHAR(10),
-    Quantity INT NULL,
-    Amount DECIMAL(15, 2) NOT NULL,
-    PRIMARY KEY (Slip_No, Component_Code),
-    CONSTRAINT fk_detail_slip 
-        FOREIGN KEY (Slip_No) REFERENCES Payroll_Slip(Slip_No),
-    CONSTRAINT fk_detail_component 
-        FOREIGN KEY (Component_Code) REFERENCES Salary_Component(Component_Code)
+-- Aturan bisnis 2 dan 3: satu pay-scale milik tepat satu grade, dan menentukan gaji pokok
+CREATE TABLE MsPayScale (
+    PayScaleCode  VARCHAR(5)     NOT NULL,
+    Grade         CHAR(2)        NOT NULL,
+    BaseSalary    DECIMAL(15,2)  NOT NULL,
+    CONSTRAINT PK_MsPayScale PRIMARY KEY (PayScaleCode),
+    CONSTRAINT FK_MsPayScale_Grade FOREIGN KEY (Grade) REFERENCES MsGrade (Grade),
+    CONSTRAINT CK_MsPayScale_Base CHECK (BaseSalary > 0)
 );
 
--- Insert data Employee
-INSERT INTO Employee (Employee_ID, Employee_Name, Department, Grade, Pay_Scale_Code, Tax_Status, Bank_Name, Bank_Account) VALUES
-('EMP - 2041', 'Agus Firmansyah', 'Operations', 'G5', 'PS-5A', 'TK/0', 'Bank Arta Nusa', '****3108'),
-('EMP - 1187', 'Rina Wulandari', 'Warehouse', 'G5', 'PS-5A', 'TK/0', 'Bank Arta Nusa', '****7725'),
-('EMP - 0930', 'Dian Permata', 'Finance', 'G5', 'PS-5B', 'TK/0', 'Bank Arta Nusa', '****0562'),
-('EMP - 3012', 'Chen Yan Zhou', 'IT', 'G6', 'PS-6A', 'K/1', 'Bank Arta Nusa', '****4419'),
-('EMP - 3045', 'Flora Shang', 'HR', 'G4', 'PS-4A', 'TK/1', 'Bank Arta Nusa', '****8821'),
-('EMP - 3078', 'Sean Wijaya', 'Operations', 'G4', 'PS-4B', 'K/0', 'Bank Arta Nusa', '****1904'),
-('EMP - 0970', 'Luke Luan', 'Marketing', 'G6', 'PS-6A', 'TK/1', 'Bank Arta Nusa', '****6630'),
-('EMP - 1198', 'Marcella Kavira', 'Warehouse', 'G4', 'PS-4B', 'K/1', 'Bank Arta Nusa', '****5512');
+-- Hasil dekomposisi BCNF dari MsDeptGradePay (Grade diambil dari MsPayScale).
+-- Aturan bisnis 1 (Dept, Grade) -> PayScaleCode tidak lagi dijaga PK, sehingga perlu dicek lewat query validasi (Analisis 4b) atau trigger.
+CREATE TABLE MsDeptPayScale (
+    DeptID        CHAR(4)     NOT NULL,
+    PayScaleCode  VARCHAR(5)  NOT NULL,
+    CONSTRAINT PK_MsDeptPayScale PRIMARY KEY (DeptID, PayScaleCode),
+    CONSTRAINT FK_MsDeptPayScale_Dept     FOREIGN KEY (DeptID)       REFERENCES MsDepartment (DeptID),
+    CONSTRAINT FK_MsDeptPayScale_PayScale FOREIGN KEY (PayScaleCode) REFERENCES MsPayScale (PayScaleCode)
+);
 
--- Insert data Salary_Component
-INSERT INTO Salary_Component (Component_Code, Component_Name, Type, Taxable, Basis) VALUES
-('E01', 'Base salary', 'Earning', 'Yes', 'Pay scale'),
-('E02', 'Position allowance', 'Earning', 'Yes', 'Grade'),
-('E03', 'Transport allowance', 'Earning', 'Yes', 'Fixed'),
-('E04', 'Overtime', 'Earning', 'Yes', 'Hours x 65000'),
-('E05', 'Night-shift allowance', 'Earning', 'Yes', 'Shifts x 50000'),
-('D01', 'BPJS Kesehatan (employee)', 'Deduction', '-', '1% of base'),
-('D02', 'BPJS TK - JHT (employee)', 'Deduction', '-', '2% of base'),
-('D03', 'BPJS TK - JP (employee)', 'Deduction', '-', '1% of base'),
-('D04', 'PPh 21', 'Deduction', '-', 'TER % of gross');
+CREATE TABLE MsEmployee (
+    EmployeeID    CHAR(8)      NOT NULL,
+    EmployeeName  VARCHAR(100) NOT NULL,
+    DeptID        CHAR(4)      NOT NULL,
+    Grade         CHAR(2)      NOT NULL,
+    TaxStatus     VARCHAR(4)   NOT NULL,
+    BankName      VARCHAR(50)  NOT NULL,
+    AccountNo     VARCHAR(20)  NOT NULL,
+    CONSTRAINT PK_MsEmployee PRIMARY KEY (EmployeeID),
+    CONSTRAINT FK_MsEmployee_Dept  FOREIGN KEY (DeptID) REFERENCES MsDepartment (DeptID),
+    CONSTRAINT FK_MsEmployee_Grade FOREIGN KEY (Grade)  REFERENCES MsGrade (Grade)
+);
 
--- Insert data Payroll_Slip
-INSERT INTO Payroll_Slip (Slip_No, Period, Pay_Date, Employee_ID, Gross, Deductions, Take_Home_Pay) VALUES
-('PAY - 2610 - 2041', 'October 2026', '2026-10-25', 'EMP - 2041', 10530000, 536925, 9993075),
-('PAY - 2610 - 1187', 'October 2026', '2026-10-25', 'EMP - 1187', 10350000, 507000, 9843000),
-('PAY - 2610 - 0930', 'October 2026', '2026-10-25', 'EMP - 0930', 10450000, 563125, 9886875),
-('PAY - 2610 - 3012', 'October 2026', '2026-10-25', 'EMP - 3012', 13470000, 738750, 12731250),
-('PAY - 2610 - 3045', 'October 2026', '2026-10-25', 'EMP - 3045', 7750000, 317500, 7432500),
-('PAY - 2610 - 3078', 'October 2026', '2026-10-25', 'EMP - 3078', 7700000, 309000, 7391000),
-('PAY - 2610 - 0970', 'October 2026', '2026-10-25', 'EMP - 0970', 13250000, 710125, 12539875),
-('PAY - 2610 - 1198', 'October 2026', '2026-10-25', 'EMP - 1198', 7650000, 308500, 7341500);
+CREATE TABLE TrPayrollHeader (
+    SlipID      CHAR(13)  NOT NULL,
+    EmployeeID  CHAR(8)   NOT NULL,
+    Period      DATE      NOT NULL,   -- tanggal 1 bulan periode, mis. 2026-10-01 = October 2026
+    PayDate     DATE      NOT NULL,
+    CONSTRAINT PK_TrPayrollHeader PRIMARY KEY (SlipID),
+    CONSTRAINT FK_TrPayrollHeader_Emp FOREIGN KEY (EmployeeID) REFERENCES MsEmployee (EmployeeID),
+    CONSTRAINT UQ_TrPayrollHeader_EmpPeriod UNIQUE (EmployeeID, Period)
+);
 
--- Insert data Payroll_Slip_Detail
-INSERT INTO Payroll_Slip_Detail (Slip_No, Component_Code, Quantity, Amount) VALUES
-('PAY - 2610 - 2041', 'E01', NULL, 7500000),
-('PAY - 2610 - 2041', 'E02', NULL, 1500000),
-('PAY - 2610 - 2041', 'E03', NULL, 750000),
-('PAY - 2610 - 2041', 'E04', 12, 780000),
-('PAY - 2610 - 2041', 'D01', NULL, 75000),
-('PAY - 2610 - 2041', 'D02', NULL, 150000),
-('PAY - 2610 - 2041', 'D03', NULL, 75000),
-('PAY - 2610 - 2041', 'D04', NULL, 236925),
-('PAY - 2610 - 1187', 'E01', NULL, 7500000),
-('PAY - 2610 - 1187', 'E02', NULL, 1500000),
-('PAY - 2610 - 1187', 'E03', NULL, 750000),
-('PAY - 2610 - 1187', 'E05', 12, 600000),
-('PAY - 2610 - 1187', 'D01', NULL, 75000),
-('PAY - 2610 - 1187', 'D02', NULL, 150000),
-('PAY - 2610 - 1187', 'D03', NULL, 75000),
-('PAY - 2610 - 1187', 'D04', NULL, 207000),
-('PAY - 2610 - 0930', 'E01', NULL, 8200000),
-('PAY - 2610 - 0930', 'E02', NULL, 1500000),
-('PAY - 2610 - 0930', 'E03', NULL, 750000),
-('PAY - 2610 - 0930', 'D01', NULL, 82000),
-('PAY - 2610 - 0930', 'D02', NULL, 164000),
-('PAY - 2610 - 0930', 'D03', NULL, 82000),
-('PAY - 2610 - 0930', 'D04', NULL, 235125),
-('PAY - 2610 - 3012', 'E01', NULL, 10000000),
-('PAY - 2610 - 3012', 'E02', NULL, 2200000),
-('PAY - 2610 - 3012', 'E03', NULL, 750000),
-('PAY - 2610 - 3012', 'E04', 8, 520000),
-('PAY - 2610 - 3012', 'D01', NULL, 100000),
-('PAY - 2610 - 3012', 'D02', NULL, 200000),
-('PAY - 2610 - 3012', 'D03', NULL, 100000),
-('PAY - 2610 - 3012', 'D04', NULL, 338750),
-('PAY - 2610 - 3045', 'E01', NULL, 6000000),
-('PAY - 2610 - 3045', 'E02', NULL, 1000000),
-('PAY - 2610 - 3045', 'E03', NULL, 750000),
-('PAY - 2610 - 3045', 'D01', NULL, 60000),
-('PAY - 2610 - 3045', 'D02', NULL, 120000),
-('PAY - 2610 - 3045', 'D03', NULL, 60000),
-('PAY - 2610 - 3045', 'D04', NULL, 77500),
-('PAY - 2610 - 3078', 'E01', NULL, 5800000),
-('PAY - 2610 - 3078', 'E02', NULL, 1000000),
-('PAY - 2610 - 3078', 'E03', NULL, 750000),
-('PAY - 2610 - 3078', 'E04', 3, 195000),
-('PAY - 2610 - 3078', 'D01', NULL, 58000),
-('PAY - 2610 - 3078', 'D02', NULL, 116000),
-('PAY - 2610 - 3078', 'D03', NULL, 58000),
-('PAY - 2610 - 3078', 'D04', NULL, 77000),
-('PAY - 2610 - 0970', 'E01', NULL, 10300000),
-('PAY - 2610 - 0970', 'E02', NULL, 2200000),
-('PAY - 2610 - 0970', 'E03', NULL, 750000),
-('PAY - 2610 - 0970', 'D01', NULL, 103000),
-('PAY - 2610 - 0970', 'D02', NULL, 206000),
-('PAY - 2610 - 0970', 'D03', NULL, 103000),
-('PAY - 2610 - 0970', 'D04', NULL, 298125),
-('PAY - 2610 - 1198', 'E01', NULL, 5800000),
-('PAY - 2610 - 1198', 'E02', NULL, 1000000),
-('PAY - 2610 - 1198', 'E03', NULL, 750000),
-('PAY - 2610 - 1198', 'E05', 2, 100000),
-('PAY - 2610 - 1198', 'D01', NULL, 58000),
-('PAY - 2610 - 1198', 'D02', NULL, 116000),
-('PAY - 2610 - 1198', 'D03', NULL, 58000),
-('PAY - 2610 - 1198', 'D04', NULL, 76500);
+-- Amount adalah nilai historis saat slip diterbitkan (snapshot), bukan salinan wajib dari MsPayScale / MsGrade.
+CREATE TABLE TrPayrollDetail (
+    SlipID  CHAR(13)       NOT NULL,
+    CompID  CHAR(3)        NOT NULL,
+    Basis   VARCHAR(50)    NOT NULL,
+    Amount  DECIMAL(15,2)  NOT NULL,
+    CONSTRAINT PK_TrPayrollDetail PRIMARY KEY (SlipID, CompID),
+    CONSTRAINT FK_TrPayrollDetail_Slip FOREIGN KEY (SlipID) REFERENCES TrPayrollHeader (SlipID),
+    CONSTRAINT FK_TrPayrollDetail_Comp FOREIGN KEY (CompID) REFERENCES MsComponent (CompID),
+    CONSTRAINT CK_TrPayrollDetail_Amount CHECK (Amount >= 0)
+);
+
+INSERT INTO MsDepartment (DeptID, DeptName) VALUES
+('D001', 'Operations'),
+('D002', 'Warehouse'),
+('D003', 'Finance'),
+('D004', 'IT'),
+('D005', 'HR');
+
+INSERT INTO MsGrade (Grade, PositionAllowance) VALUES
+('G4', 1000000),
+('G5', 1500000),
+('G6', 2250000);
+
+INSERT INTO MsComponent (CompID, CompName, CompType, IsTaxable) VALUES
+('E01', 'Base salary',               'Earning',   'Yes'),
+('E02', 'Position allowance',        'Earning',   'Yes'),
+('E03', 'Transport allowance',       'Earning',   'Yes'),
+('E04', 'Overtime',                  'Earning',   'Yes'),
+('E05', 'Night-shift allowance',     'Earning',   'Yes'),
+('D01', 'BPJS Kesehatan (employee)', 'Deduction', 'No'),
+('D02', 'BPJS TK - JHT (employee)',  'Deduction', 'No'),
+('D03', 'BPJS TK - JP (employee)',   'Deduction', 'No'),
+('D04', 'PPh 21',                    'Deduction', 'No');
+
+INSERT INTO MsPayScale (PayScaleCode, Grade, BaseSalary) VALUES
+('PS-4A', 'G4',  5800000),
+('PS-5A', 'G5',  7500000),
+('PS-5B', 'G5',  8200000),
+('PS-6A', 'G6', 11800000);
+
+INSERT INTO MsDeptPayScale (DeptID, PayScaleCode) VALUES
+('D001', 'PS-5A'),
+('D002', 'PS-5A'),
+('D003', 'PS-5B'),
+('D004', 'PS-6A'),
+('D005', 'PS-4A');
+
+INSERT INTO MsEmployee (EmployeeID, EmployeeName, DeptID, Grade, TaxStatus, BankName, AccountNo) VALUES
+('EMP-2041', 'Agus Firmansyah', 'D001', 'G5', 'TK/0', 'Bank Arta Nusa', '****3108'),
+('EMP-1187', 'Rina Wulandari',  'D002', 'G5', 'TK/0', 'Bank Arta Nusa', '****7725'),
+('EMP-0930', 'Dian Permata',    'D003', 'G5', 'TK/0', 'Bank Arta Nusa', '****0562'),
+('EMP-3012', 'Chen Yan Zhou',   'D004', 'G6', 'K/1',  'Bank Arta Nusa', '****4419'),
+('EMP-3045', 'Flora Shang',     'D005', 'G4', 'TK/1', 'Bank Arta Nusa', '****8821');
+
+INSERT INTO TrPayrollHeader (SlipID, EmployeeID, Period, PayDate) VALUES
+('PAY-2610-2041', 'EMP-2041', '2026-10-01', '2026-10-25'),
+('PAY-2610-1187', 'EMP-1187', '2026-10-01', '2026-10-25'),
+('PAY-2610-0930', 'EMP-0930', '2026-10-01', '2026-10-25'),
+('PAY-2610-3012', 'EMP-3012', '2026-10-01', '2026-10-25'),
+('PAY-2610-3045', 'EMP-3045', '2026-10-01', '2026-10-25');
+
+INSERT INTO TrPayrollDetail (SlipID, CompID, Basis, Amount) VALUES
+-- Agus Firmansyah (sesuai Copy A)
+('PAY-2610-2041', 'E01', 'PS-5A',              7500000),
+('PAY-2610-2041', 'E02', 'Grade G5',           1500000),
+('PAY-2610-2041', 'E03', 'Fixed',               750000),
+('PAY-2610-2041', 'E04', '12 h x 65,000',       780000),
+('PAY-2610-2041', 'D01', '1% of base',           75000),
+('PAY-2610-2041', 'D02', '2% of base',          150000),
+('PAY-2610-2041', 'D03', '1% of base',           75000),
+('PAY-2610-2041', 'D04', 'TER 2.25% of gross',  236925),
+-- Rina Wulandari (sesuai Copy B)
+('PAY-2610-1187', 'E01', 'PS-5A',              7500000),
+('PAY-2610-1187', 'E02', 'Grade G5',           1500000),
+('PAY-2610-1187', 'E03', 'Fixed',               750000),
+('PAY-2610-1187', 'E05', '12 shifts x 50,000',  600000),
+('PAY-2610-1187', 'D01', '1% of base',           75000),
+('PAY-2610-1187', 'D02', '2% of base',          150000),
+('PAY-2610-1187', 'D03', '1% of base',           75000),
+('PAY-2610-1187', 'D04', 'TER 2% of gross',     207000),
+-- Dian Permata (sesuai Copy C)
+('PAY-2610-0930', 'E01', 'PS-5B',              8200000),
+('PAY-2610-0930', 'E02', 'Grade G5',           1500000),
+('PAY-2610-0930', 'E03', 'Fixed',               750000),
+('PAY-2610-0930', 'D01', '1% of base',           82000),
+('PAY-2610-0930', 'D02', '2% of base',          164000),
+('PAY-2610-0930', 'D03', '1% of base',           82000),
+('PAY-2610-0930', 'D04', 'TER 2.25% of gross',  235125),
+-- Chen Yan Zhou (potongan dihitung ulang dari base 11.800.000, gross 15.320.000)
+('PAY-2610-3012', 'E01', 'PS-6A',             11800000),
+('PAY-2610-3012', 'E02', 'Grade G6',           2250000),
+('PAY-2610-3012', 'E03', 'Fixed',               750000),
+('PAY-2610-3012', 'E04', '8 h x 65,000',        520000),
+('PAY-2610-3012', 'D01', '1% of base',          118000),
+('PAY-2610-3012', 'D02', '2% of base',          236000),
+('PAY-2610-3012', 'D03', '1% of base',          118000),
+('PAY-2610-3012', 'D04', 'TER 2.25% of gross',  344700),
+-- Flora Shang (potongan dihitung ulang dari base 5.800.000, gross 7.550.000)
+('PAY-2610-3045', 'E01', 'PS-4A',              5800000),
+('PAY-2610-3045', 'E02', 'Grade G4',           1000000),
+('PAY-2610-3045', 'E03', 'Fixed',               750000),
+('PAY-2610-3045', 'D01', '1% of base',           58000),
+('PAY-2610-3045', 'D02', '2% of base',          116000),
+('PAY-2610-3045', 'D03', '1% of base',           58000),
+('PAY-2610-3045', 'D04', 'TER 1% of gross',      75500);
